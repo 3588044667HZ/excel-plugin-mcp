@@ -1,0 +1,7 @@
+ExcelMcpServer/bin/
+ExcelMcpServer/obj/
+tests/tmp/
+*.user
+*.suo
+.vs/
+*.cer
