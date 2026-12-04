@@ -7,7 +7,7 @@
 - Architecture mirrors `F:\word-plugin-mcp` / `F:\office-plugin-mcp`, plus:
   - progressive disclosure (`list_tool_groups` → `describe_tools` → `call_tool`/`call_tools`)
   - human-in-the-loop (`ask_user`, destructive-operation approval, preview, select/highlight, capture image)
-- 88 tools; default `tools/list` exposes 14. Full design in `SPEC.md`.
+- 88 tools; default `tools/list` exposes 15. Full design in `SPEC.md`.
 
 ## Commands
 

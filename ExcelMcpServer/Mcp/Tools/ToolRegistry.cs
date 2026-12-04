@@ -40,7 +40,7 @@ namespace ExcelMcpServer.Mcp.Tools
                 { "page", "页面：页面设置/打印区域/单表导出 PDF" },
             };
 
-        /// <summary>Tools always exposed in gateway mode (14).</summary>
+        /// <summary>Tools always exposed in gateway mode (15).</summary>
         private static readonly string[] CoreToolNames =
         {
             "list_tool_groups",
@@ -54,6 +54,7 @@ namespace ExcelMcpServer.Mcp.Tools
             "capture_range_image",
             "preview_range_write",
             "get_active_workbook_info",
+            "new_workbook",
             "get_range_values",
             "set_range_values",
             "save_workbook",

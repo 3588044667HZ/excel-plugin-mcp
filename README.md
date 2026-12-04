@@ -6,7 +6,7 @@
 本项目参考 `F:\word-plugin-mcp`（Word，端口 5101）与 `F:\office-plugin-mcp`（PowerPoint，端口 5100）
 的成熟架构，并额外实现两项核心能力：
 
-1. **工具渐进式披露**：默认 `tools/list` 只暴露 **14 个**网关/协作/高频工具（约 2k tokens），
+1. **工具渐进式披露**：默认 `tools/list` 只暴露 **15 个**网关/协作/高频工具（约 2k tokens），
    AI 通过 `list_tool_groups` → `describe_tools` → `call_tool` / `call_tools` 按需发现并执行全部工具，
    大幅降低上下文占用；同时兼容静态工具列表客户端。
 2. **人机协作**：读取用户选区上下文、模态提问（`ask_user`）、破坏性操作自动人工批准、
@@ -99,7 +99,7 @@ Claude Desktop（`claude_desktop_config.json`）：
 
 ## 渐进式披露（核心设计）
 
-### 默认暴露的 14 个工具
+### 默认暴露的 15 个工具
 
 | 工具 | 分组 | 作用 |
 | --- | --- | --- |
@@ -114,9 +114,12 @@ Claude Desktop（`claude_desktop_config.json`）：
 | `capture_range_image` | collab | 区域截图，返回 MCP image content |
 | `preview_range_write` | collab | 写入前 diff 预览，不修改 |
 | `get_active_workbook_info` | workbook | 当前工作簿快速上下文 |
+| `new_workbook` | workbook | 新建并激活工作簿（开屏页无工作簿时使用） |
 | `get_range_values` | range | 读取区域值/公式/文本 |
 | `set_range_values` | range | 写入二维值 |
 | `save_workbook` | workbook | 保存/另存 |
+
+> 若 Excel 停留在开屏页或当前没有工作簿，直接调用默认可见的 `new_workbook` 创建并激活工作簿；插件会同时把 Excel 窗口恢复到前台。
 
 ### 推荐工作流
 
@@ -132,7 +135,7 @@ Claude Desktop（`claude_desktop_config.json`）：
 
 | 模式 | tools/list |
 | --- | --- |
-| `gateway`（默认） | 14 个网关/协作/高频工具 |
+| `gateway`（默认） | 15 个网关/协作/高频工具 |
 | `groups` | `EnabledToolGroups` 指定分组（`core`/具体组/`all`） |
 | `all` | 全部工具（调试用） |
 
@@ -271,7 +274,7 @@ powershell -ExecutionPolicy Bypass -File tests\run_ui_interaction_test.ps1
 | 现象 | 原因 / 解决 |
 | --- | --- |
 | `/health` 不通 | 插件未加载或端口被占用；查看 `excelmcp.log`，确认 Excel 已启动并重启。 |
-| 工具数量不对 | 默认 gateway 模式只有 14 个；用 `list_tool_groups`/`describe_tools` 或改 `ExposureMode=all`。 |
+| 工具数量不对 | 默认 gateway 模式只有 15 个；用 `list_tool_groups`/`describe_tools` 或改 `ExposureMode=all`。 |
 | 修改后 Excel 看不到 | 写操作只改内存，界面会刷新；若开了手动计算，`calculate_workbook`。 |
 | 弹窗不出现 | Excel 处于编辑单元格/模态状态；按 Esc 退出编辑后重试；检查 `InteractionMode`。 |
 | 中文乱码 | 控制台编码问题，实际 JSON/Excel 内容正常；用读工具回读验证。 |

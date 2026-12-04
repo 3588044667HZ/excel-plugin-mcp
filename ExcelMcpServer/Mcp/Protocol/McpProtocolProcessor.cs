@@ -24,7 +24,8 @@ namespace ExcelMcpServer.Mcp.Protocol
 
         private const string Instructions =
             "Excel MCP（VSTO 插件，操作当前打开的 Excel 工作簿）。\n" +
-            "渐进式披露：默认 tools/list 只暴露网关与协作工具。工作流：\n" +
+            "渐进式披露：默认 tools/list 只暴露网关/协作/高频工具。工作流：\n" +
+            "0) 若 Excel 停留在开屏页或没有工作簿，直接调用默认可见的 new_workbook 创建并激活（会自动把 Excel 窗口带到前台）；\n" +
             "1) list_tool_groups 查看分组与一行摘要；\n" +
             "2) describe_tools 按 group 或 names 获取精确 JSON Schema（可分批，一次最多 40 个）；\n" +
             "3) call_tool / call_tools 调用任意已注册工具（包括未出现在 tools/list 的隐藏工具）。\n" +
@@ -32,7 +33,7 @@ namespace ExcelMcpServer.Mcp.Protocol
             "写操作前可用 preview_range_write 预演；修改后可用 select_range / capture_range_image 让用户核对；" +
             "破坏性操作会自动弹出用户批准对话框，被拒绝会返回 USER_DENIED。\n" +
             "安全：写操作只改内存中的工作簿，保存需显式 save_workbook；重要操作前建议 backup_workbook。\n" +
-            "Progressive disclosure: list_tool_groups -> describe_tools -> call_tool/call_tools. " +
+            "Progressive disclosure: new_workbook (if on the start screen) -> list_tool_groups -> describe_tools -> call_tool/call_tools. " +
             "Use get_user_context, ask_user, preview_range_write, select_range and capture_range_image for human-in-the-loop.";
 
         private readonly ToolRegistry _tools;

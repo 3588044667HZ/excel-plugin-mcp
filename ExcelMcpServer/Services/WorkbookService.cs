@@ -106,7 +106,8 @@ namespace ExcelMcpServer.Services
 
         public JObject NewWorkbook(string templatePath)
         {
-            return WithSuspended(() =>
+            Excel.Workbook createdWorkbook = null;
+            var info = WithSuspended(() =>
             {
                 string fullTemplatePath = null;
                 if (!string.IsNullOrWhiteSpace(templatePath))
@@ -115,10 +116,9 @@ namespace ExcelMcpServer.Services
                     EnsureFileExists(fullTemplatePath, "template_path");
                 }
 
-                Excel.Workbook workbook;
                 try
                 {
-                    workbook = string.IsNullOrWhiteSpace(templatePath)
+                    createdWorkbook = string.IsNullOrWhiteSpace(templatePath)
                         ? _app.Workbooks.Add(Type.Missing)
                         : _app.Workbooks.Add(fullTemplatePath);
                 }
@@ -128,20 +128,24 @@ namespace ExcelMcpServer.Services
                         "新建工作簿失败：" + ex.Message);
                 }
 
-                workbook.Activate();
-                var info = BuildWorkbookInfo(workbook);
+                createdWorkbook.Activate();
+                var createdInfo = BuildWorkbookInfo(createdWorkbook);
                 if (!string.IsNullOrWhiteSpace(templatePath))
                 {
-                    info["template_path"] = templatePath;
+                    createdInfo["template_path"] = templatePath;
                 }
 
-                return info;
+                return createdInfo;
             });
+
+            Invoke(() => BringExcelToFront(createdWorkbook));
+            return info;
         }
 
         public JObject OpenWorkbook(string path, bool readOnly, string password, bool? updateLinks)
         {
-            return WithSuspended(() =>
+            Excel.Workbook openedWorkbook = null;
+            var info = WithSuspended(() =>
             {
                 var fullPath = Path.GetFullPath(path);
                 EnsureFileExists(fullPath, "path");
@@ -149,11 +153,10 @@ namespace ExcelMcpServer.Services
                 object updateLinksArg = updateLinks.HasValue ? (object)(updateLinks.Value ? 3 : 0) : 0;
                 object passwordArg = string.IsNullOrEmpty(password) ? Type.Missing : password;
 
-                Excel.Workbook workbook;
                 try
                 {
                     dynamic app = _app;
-                    workbook = app.Workbooks.Open(
+                    openedWorkbook = app.Workbooks.Open(
                         fullPath,
                         updateLinksArg,
                         readOnly,
@@ -176,9 +179,12 @@ namespace ExcelMcpServer.Services
                         "打开工作簿失败：" + ex.Message);
                 }
 
-                workbook.Activate();
-                return BuildWorkbookInfo(workbook);
+                openedWorkbook.Activate();
+                return BuildWorkbookInfo(openedWorkbook);
             });
+
+            Invoke(() => BringExcelToFront(openedWorkbook));
+            return info;
         }
 
         public JObject ActivateWorkbook(string name, int? index)

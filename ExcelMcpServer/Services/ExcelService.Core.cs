@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Newtonsoft.Json.Linq;
 using Excel = Microsoft.Office.Interop.Excel;
 using ExcelMcpServer.Logging;
@@ -187,6 +188,92 @@ namespace ExcelMcpServer.Services
             throw new McpToolException(McpErrorCodes.WorkbookNotFound,
                 $"未找到工作簿：{needle}。可调用 list_workbooks 查看已打开的工作簿。");
         }
+
+        /// <summary>
+        /// Makes sure the Excel window is visible and in front after creating/opening
+        /// a workbook. This also dismisses the start screen state when Excel is
+        /// minimized or in the background.
+        /// </summary>
+        protected void BringExcelToFront(Excel.Workbook workbook)
+        {
+            const int swRestore = 9;
+            try
+            {
+                _app.Visible = true;
+            }
+            catch
+            {
+                // Ignore.
+            }
+
+            try
+            {
+                if (_app.WindowState == Excel.XlWindowState.xlMinimized)
+                {
+                    _app.WindowState = Excel.XlWindowState.xlNormal;
+                }
+            }
+            catch
+            {
+                // Ignore.
+            }
+
+            try
+            {
+                workbook?.Activate();
+            }
+            catch
+            {
+                // Ignore.
+            }
+
+            try
+            {
+                if (workbook != null)
+                {
+                    dynamic windows = workbook.Windows;
+                    if (windows.Count > 0)
+                    {
+                        dynamic window = windows[1];
+                        window.Activate();
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore.
+            }
+
+            try
+            {
+                dynamic activeWindow = _app.ActiveWindow;
+                if (activeWindow != null)
+                {
+                    activeWindow.Activate();
+                }
+            }
+            catch
+            {
+                // Ignore.
+            }
+
+            try
+            {
+                var handle = new IntPtr(_app.Hwnd);
+                ShowWindow(handle, swRestore);
+                SetForegroundWindow(handle);
+            }
+            catch
+            {
+                // Ignore.
+            }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
 
         protected Excel.Worksheet GetWorksheet(
             Excel.Workbook workbook,

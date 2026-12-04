@@ -183,12 +183,12 @@ Assert-True "ping 返回结果" ($null -ne $ping.result)
 
 $script:ToolList = Mcp-Call "tools/list" @{}
 $visibleTools = @($script:ToolList.result.tools)
-Assert-True "gateway 模式 tools/list 为 14 个" ($visibleTools.Count -eq 14) "actual=$($visibleTools.Count)"
+Assert-True "gateway 模式 tools/list 为 15 个" ($visibleTools.Count -eq 15) "actual=$($visibleTools.Count)"
 foreach ($name in @(
     "list_tool_groups", "describe_tools", "call_tool", "call_tools",
     "get_user_context", "ask_user", "notify_user", "select_range",
     "capture_range_image", "preview_range_write",
-    "get_active_workbook_info", "get_range_values", "set_range_values", "save_workbook"
+    "get_active_workbook_info", "new_workbook", "get_range_values", "set_range_values", "save_workbook"
 )) {
     Assert-True "tools/list 包含 $name" ($null -ne (Find-Tool $name))
 }

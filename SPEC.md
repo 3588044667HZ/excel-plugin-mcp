@@ -14,7 +14,7 @@
 1. **VSTO 形态**：随 Excel 启动加载，进程内访问 `Application` 对象模型，实时操作当前打开的工作簿，所有修改立即在 Excel 界面可见。
 2. **MCP over Streamable HTTP**：在 `127.0.0.1:5102/mcp` 提供 JSON-RPC 2.0（initialize / tools/list / tools/call / ping / notifications），支持 `Accept: text/event-stream` 单事件返回。
 3. **工具渐进式披露**：
-   - 默认 `tools/list` 只暴露 **14 个网关/协作/高频工具**（约 2k tokens），而不是全部 88 个工具；
+   - 默认 `tools/list` 只暴露 **15 个网关/协作/高频工具**（约 2k tokens），而不是全部 88 个工具；
    - AI 通过 `list_tool_groups` → `describe_tools` → `call_tool` / `call_tools` 逐层获取能力与精确 schema，再执行；
    - 兼容静态工具列表客户端（客户端无需重新拉取 `tools/list` 也能使用隐藏工具）；
    - 提供 `groups` / `all` 两种兼容模式。
@@ -94,13 +94,13 @@
 
 | 模式 | `tools/list` 内容 | 用途 |
 | --- | --- | --- |
-| `gateway`（默认） | 4 个网关 + 6 个协作 + 4 个高频 = **14 个** | 控制上下文；AI 按需发现 |
+| `gateway`（默认） | 4 个网关 + 6 个协作 + 5 个高频 = **15 个** | 控制上下文；AI 按需发现 |
 | `groups` | `EnabledToolGroups` 指定分组（`core`/具体组/`all`） | 兼容 Word 插件的分组模式 |
 | `all` | 全部 88 个工具 | 调试、专用客户端 |
 
 > `tools/call` 始终可调用**任意已注册工具**；`call_tool` 网关也始终可用。
 
-### 3.2 默认可见的 14 个工具
+### 3.2 默认可见的 15 个工具
 
 | 工具 | 分组 | 作用 |
 | --- | --- | --- |
@@ -115,17 +115,19 @@
 | `capture_range_image` | collab | 区域截图（PNG base64 + MCP image content） |
 | `preview_range_write` | collab | 预演写入 diff，不修改工作簿 |
 | `get_active_workbook_info` | workbook | 当前工作簿快速上下文 |
+| `new_workbook` | workbook | 新建并激活工作簿；开屏页无工作簿时使用 |
 | `get_range_values` | range | 读取区域值/公式/显示文本（高频） |
 | `set_range_values` | range | 写入二维值（高频） |
 | `save_workbook` | workbook | 保存（高频） |
 
 ### 3.3 发现工作流（写入 initialize.instructions，模型必读）
 
-1. `list_tool_groups`：先看有哪些能力（分组 + 一行摘要），不要猜工具名。
-2. `describe_tools`：对目标分组/工具名获取精确参数 schema（一次最多 40 个）；返回后会“解锁”该组。
-3. `call_tool` / `call_tools`：按 schema 执行；隐藏工具通过网关调用。
-4. 写操作前：`get_user_context` 定位；必要时 `preview_range_write`；破坏性操作由审批门自动询问用户。
-5. 用户需要选择/补充信息时：`ask_user`；执行后可用 `select_range` / `capture_range_image` 让用户看到结果。
+1. 若 Excel 停留在开屏页/没有工作簿：直接调用默认可见的 `new_workbook` 创建并激活工作簿。
+2. `list_tool_groups`：先看有哪些能力（分组 + 一行摘要），不要猜工具名。
+3. `describe_tools`：对目标分组/工具名获取精确参数 schema（一次最多 40 个）；返回后会“解锁”该组。
+4. `call_tool` / `call_tools`：按 schema 执行；隐藏工具通过网关调用。
+5. 写操作前：`get_user_context` 定位；必要时 `preview_range_write`；破坏性操作由审批门自动询问用户。
+6. 用户需要选择/补充信息时：`ask_user`；执行后可用 `select_range` / `capture_range_image` 让用户看到结果。
 
 ### 3.4 目录与解锁
 
@@ -489,7 +491,7 @@ public interface ITool {
 
 ### 8.2 E2E 覆盖（`tests\run_tests.ps1`）
 
-- 协议：initialize（含 instructions）、tools/list（网关模式 14 个）、ping、通知 202、错误 JSON。
+- 协议：initialize（含 instructions）、tools/list（网关模式 15 个）、ping、通知 202、错误 JSON。
 - 渐进式披露：`list_tool_groups` 分组数；`describe_tools(group="range")` 解锁；`call_tool` 调用隐藏工具；`call_tools` 批量；未知工具错误。
 - 协作：auto 模式 `ask_user`；`notify_user`；`get_user_context` 选区；`select_range`；`preview_range_write` 不改值；`capture_range_image` 返回 image/png base64。
 - 工作簿/工作表：新建、信息、添加/重命名/复制/移动/删除、冻结、保护。
@@ -509,7 +511,7 @@ public interface ITool {
 ### 8.3 验收标准
 
 1. Excel 启动后 `/health` 返回 ok，日志出现监听成功。
-2. `tools/list` 默认只返回 14 个工具；`all` 模式返回全部；分组模式按配置过滤。
+2. `tools/list` 默认只返回 15 个工具；`all` 模式返回全部；分组模式按配置过滤。
 3. `list_tool_groups` → `describe_tools` → `call_tool` 闭环可用；隐藏工具能被调用。
 4. `ask_user` 在 dialog 模式真实弹窗并返回用户选择；auto 模式返回配置答案。
 5. 破坏性工具在 `ApprovalMode=destructive` 时弹窗；拒绝返回 `USER_DENIED`。
@@ -663,11 +665,11 @@ ws.PageSetup.Orientation / PaperSize / Zoom / PrintArea / PrintTitleRows /
 
 | 项 | 结果 |
 | --- | --- |
-| 工具总数 / 默认可见 | 88 / 14 |
+| 工具总数 / 默认可见 | 88 / 15 |
 | 自动模式 E2E | **192/192 PASS** |
 | 真实弹窗 UI 自动化 | **17/17 PASS**（ask_user 选项、审批拒绝 USER_DENIED、审批允许执行、关闭工作簿审批） |
 | 鉴权 | 无访问令牌（仅回环 + Host/Origin/Content-Type 校验） |
-| 暴露模式 | `gateway` 14；`all` 88；`groups` 按配置过滤 |
+| 暴露模式 | `gateway` 15；`all` 88；`groups` 按配置过滤 |
 | 已知限制 | PIA 无 `PivotTable.Delete`，删除透视表采用清空范围；Excel 仅单级撤销；开发证书 subject 为 `CN=PptMcpServer`，分发前应替换 |
 
 测试日志：`%TEMP%\...\e2e*.log`、`ui*.log`（本机运行）；插件日志：`%APPDATA%\ExcelMcpServer\Logs\excelmcp.log`。
