@@ -484,6 +484,22 @@ Assert-True "capture 返回 image content" ($null -ne $imageItem)
 if ($imageItem) {
     Assert-Equal "capture mimeType" "image/png" $imageItem.mimeType
     Assert-True "capture base64 非空" ($imageItem.data.Length -gt 100) "len=$($imageItem.data.Length)"
+
+    $capturePath = Join-Path $script:WorkDir "capture.png"
+    [System.IO.File]::WriteAllBytes($capturePath, [Convert]::FromBase64String($imageItem.data))
+    Add-Type -AssemblyName System.Drawing
+    $bmp = [System.Drawing.Bitmap]::FromFile($capturePath)
+    $nonWhite = 0
+    $sampled = 0
+    for ($y = 0; $y -lt $bmp.Height; $y += 2) {
+        for ($x = 0; $x -lt $bmp.Width; $x += 2) {
+            $color = $bmp.GetPixel($x, $y)
+            $sampled++
+            if ($color.R -lt 245 -or $color.G -lt 245 -or $color.B -lt 245) { $nonWhite++ }
+        }
+    }
+    $bmp.Dispose()
+    Assert-True "capture 图片非空白" ($nonWhite -gt 50) "nonWhite=$nonWhite sampled=$sampled"
 }
 
 # ---------------------------------------------------------------------------

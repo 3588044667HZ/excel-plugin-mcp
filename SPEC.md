@@ -175,7 +175,7 @@
 | `ask_user` | 参数：`question`、`options[]`、`allow_free_text`、`timeout_seconds`、`details`；返回 `{answer, selected_index, free_text, answered_by, prompt_id}` |
 | `notify_user` | 参数：`message`、`level`(info/warn/error)、`seconds`；写 Excel 状态栏并在 N 秒后清空 |
 | `select_range` | 参数：`sheet`、`address`、`highlight`、`color`、`scroll`；在 Excel 中选中区域，可选高亮（`Interior.Color`），返回地址 |
-| `capture_range_image` | 参数：`sheet`、`address`、`padding`；通过 `Range.CopyPicture` + 临时 Chart 导出 PNG，返回 MCP image content（base64）+ 尺寸 |
+| `capture_range_image` | 参数：`sheet`、`address`、`padding`；通过 `Range.CopyPicture` 复制位图到剪贴板并导出 PNG（xlPrinter 优先、xlScreen 回退），返回 MCP image content（base64）+ 尺寸 |
 | `preview_range_write` | 参数：`sheet`、`address`、`values`、`mode`、`context_chars`；返回 before/after/差异单元格数/冲突，不修改 |
 
 ### 4.3 审批门（ToolExecutor）
@@ -664,7 +664,7 @@ ws.PageSetup.Orientation / PaperSize / Zoom / PrintArea / PrintTitleRows /
 | 项 | 结果 |
 | --- | --- |
 | 工具总数 / 默认可见 | 88 / 14 |
-| 自动模式 E2E | **191/191 PASS** |
+| 自动模式 E2E | **192/192 PASS** |
 | 真实弹窗 UI 自动化 | **17/17 PASS**（ask_user 选项、审批拒绝 USER_DENIED、审批允许执行、关闭工作簿审批） |
 | 鉴权 | 无访问令牌（仅回环 + Host/Origin/Content-Type 校验） |
 | 暴露模式 | `gateway` 14；`all` 88；`groups` 按配置过滤 |

@@ -252,7 +252,7 @@ Kestrel 线程池                           Excel 主 UI 线程（STA）
 powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1
 ```
 
-本机验证：auto 模式 **191/191 PASS**；真实弹窗 UI **17/17 PASS**；`all` 模式 88 个工具。
+本机验证：auto 模式 **192/192 PASS**；真实弹窗 UI **17/17 PASS**；`all` 模式 88 个工具。
 
 覆盖：协议握手、渐进式披露（目录/describe/call/批量）、auto 提问、上下文、选区/高亮、
 preview、截图、工作簿/工作表/区域/格式/数据/表格/图表/透视表/图片/批注/页面、

@@ -40,4 +40,4 @@ powershell -ExecutionPolicy Bypass -File tests\run_ui_interaction_test.ps1
 - All COM calls must run on the Excel UI thread via `OfficeThreadMarshaller`; services use `Invoke`/`WithSuspended`.
 - `WithSuspended` tolerates the "no workbook / start screen" state (Calculation is unavailable).
 - PowerShell 5.1 scripts containing Chinese must be saved as UTF-8 **with BOM**.
-- E2E test log evidence: auto mode 191/191 PASS; real-dialog UI 17/17 PASS.
+- E2E test log evidence: auto mode 192/192 PASS; real-dialog UI 17/17 PASS.

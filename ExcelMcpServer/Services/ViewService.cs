@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -285,105 +288,181 @@ namespace ExcelMcpServer.Services
                 dynamic worksheet = range.Worksheet;
 
                 var pad = Math.Max(0, Math.Min(80, padding));
-                var width = Math.Max(40.0, Math.Min(maxWidth <= 0 ? 1200 : maxWidth,
-                    Convert.ToDouble(range.Width) + pad * 2));
-                var height = Math.Max(30.0, Math.Min(maxHeight <= 0 ? 900 : maxHeight,
-                    Convert.ToDouble(range.Height) + pad * 2));
+                var maxW = Math.Max(100, maxWidth <= 0 ? 1200 : maxWidth);
+                var maxH = Math.Max(100, maxHeight <= 0 ? 900 : maxHeight);
 
-                var tempPath = Path.Combine(Path.GetTempPath(),
-                    "excelmcp_capture_" + Guid.NewGuid().ToString("N") + ".png");
-
-                Excel.ChartObject chartObject = null;
-                try
-                {
-                    dynamic dynRange = range;
-                    dynRange.CopyPicture(Excel.XlPictureAppearance.xlScreen, Excel.XlCopyPictureFormat.xlBitmap);
-
-                    dynamic chartObjects = worksheet.ChartObjects();
-                    chartObject = chartObjects.Add(0, 0, width, height);
-                    dynamic chart = chartObject.Chart;
-                    chart.Paste();
-                    chart.Export(tempPath, "PNG", false);
-
-                    var bytes = File.ReadAllBytes(tempPath);
-                    var base64 = Convert.ToBase64String(bytes);
-                    var meta = new JObject
-                    {
-                        ["sheet"] = worksheet.Name,
-                        ["address"] = RangeAddress(range),
-                        ["width"] = Math.Round(width, 1),
-                        ["height"] = Math.Round(height, 1),
-                        ["bytes"] = bytes.Length,
-                        ["mime_type"] = "image/png",
-                        ["note"] = "这是当前区域的截图；可用于核对排版/颜色/图表效果。",
-                    };
-
-                    var content = new JArray
-                    {
-                        new JObject
-                        {
-                            ["type"] = "text",
-                            ["text"] = meta.ToString(Newtonsoft.Json.Formatting.None),
-                        },
-                        new JObject
-                        {
-                            ["type"] = "image",
-                            ["data"] = base64,
-                            ["mimeType"] = "image/png",
-                        },
-                    };
-
-                    return new JObject
-                    {
-                        ["sheet"] = worksheet.Name,
-                        ["address"] = RangeAddress(range),
-                        ["width"] = Math.Round(width, 1),
-                        ["height"] = Math.Round(height, 1),
-                        ["bytes"] = bytes.Length,
-                        ["$content"] = content,
-                    };
-                }
-                catch (Exception ex)
-                {
-                    throw new McpToolException(McpErrorCodes.OperationFailed,
-                        "区域截图失败：" + ex.Message);
-                }
-                finally
+                Bitmap captured = null;
+                Exception lastError = null;
+                foreach (var appearance in new[]
+                         {
+                             Excel.XlPictureAppearance.xlPrinter,
+                             Excel.XlPictureAppearance.xlScreen,
+                         })
                 {
                     try
                     {
-                        chartObject?.Delete();
-                    }
-                    catch
-                    {
-                        // Ignore cleanup failure.
-                    }
-
-                    try
-                    {
-                        if (File.Exists(tempPath))
+                        try { System.Windows.Forms.Clipboard.Clear(); } catch { }
+                        dynamic dynRange = range;
+                        try
                         {
-                            File.Delete(tempPath);
+                            dynRange.CopyPicture(appearance, Excel.XlCopyPictureFormat.xlBitmap);
+                        }
+                        catch (Exception ex)
+                        {
+                            lastError = ex;
+                        }
+
+                        captured = TryReadClipboardImage();
+                        if (captured != null)
+                        {
+                            break;
                         }
                     }
-                    catch
+                    catch (Exception ex)
                     {
-                        // Ignore cleanup failure.
+                        lastError = ex;
                     }
+                    finally
+                    {
+                        ResetCutCopyMode();
+                    }
+                }
 
+                if (captured == null)
+                {
+                    throw new McpToolException(McpErrorCodes.OperationFailed,
+                        "区域截图失败：无法从剪贴板读取图像。" +
+                        (lastError == null ? string.Empty : " " + lastError.Message));
+                }
+
+                using (captured)
+                using (var output = AddPaddingAndScale(captured, pad, maxW, maxH))
+                {
+                    var tempPath = Path.Combine(Path.GetTempPath(),
+                        "excelmcp_capture_" + Guid.NewGuid().ToString("N") + ".png");
                     try
                     {
-                        dynamic app = _app;
-                        app.CutCopyMode = false;
+                        output.Save(tempPath, ImageFormat.Png);
+                        var bytes = File.ReadAllBytes(tempPath);
+                        var base64 = Convert.ToBase64String(bytes);
+                        var meta = new JObject
+                        {
+                            ["sheet"] = worksheet.Name,
+                            ["address"] = RangeAddress(range),
+                            ["width"] = output.Width,
+                            ["height"] = output.Height,
+                            ["bytes"] = bytes.Length,
+                            ["mime_type"] = "image/png",
+                            ["note"] = "这是当前区域的截图；可用于核对排版/颜色/图表效果。",
+                        };
+
+                        var content = new JArray
+                        {
+                            new JObject
+                            {
+                                ["type"] = "text",
+                                ["text"] = meta.ToString(Newtonsoft.Json.Formatting.None),
+                            },
+                            new JObject
+                            {
+                                ["type"] = "image",
+                                ["data"] = base64,
+                                ["mimeType"] = "image/png",
+                            },
+                        };
+
+                        return new JObject
+                        {
+                            ["sheet"] = worksheet.Name,
+                            ["address"] = RangeAddress(range),
+                            ["width"] = output.Width,
+                            ["height"] = output.Height,
+                            ["bytes"] = bytes.Length,
+                            ["$content"] = content,
+                        };
                     }
-                    catch
+                    finally
                     {
-                        // Ignore.
+                        try
+                        {
+                            if (File.Exists(tempPath))
+                            {
+                                File.Delete(tempPath);
+                            }
+                        }
+                        catch
+                        {
+                            // Ignore cleanup failure.
+                        }
                     }
                 }
             });
         }
 
+        private static Bitmap TryReadClipboardImage()
+        {
+            for (var attempt = 0; attempt < 15; attempt++)
+            {
+                try
+                {
+                    if (System.Windows.Forms.Clipboard.ContainsImage())
+                    {
+                        using (var image = System.Windows.Forms.Clipboard.GetImage())
+                        {
+                            if (image != null)
+                            {
+                                return new Bitmap(image);
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                    // Clipboard temporarily locked; retry.
+                }
+
+                System.Threading.Thread.Sleep(60);
+            }
+
+            return null;
+        }
+
+        private static Bitmap AddPaddingAndScale(Image source, int padding, int maxWidth, int maxHeight)
+        {
+            var pad = Math.Max(0, padding);
+            var availableWidth = Math.Max(1, maxWidth - pad * 2);
+            var availableHeight = Math.Max(1, maxHeight - pad * 2);
+            var scale = Math.Min(1.0, Math.Min(
+                (double)availableWidth / Math.Max(1, source.Width),
+                (double)availableHeight / Math.Max(1, source.Height)));
+            var contentWidth = Math.Max(1, (int)Math.Round(source.Width * scale));
+            var contentHeight = Math.Max(1, (int)Math.Round(source.Height * scale));
+
+            var output = new Bitmap(contentWidth + pad * 2, contentHeight + pad * 2, PixelFormat.Format32bppArgb);
+            using (var graphics = Graphics.FromImage(output))
+            {
+                graphics.Clear(Color.White);
+                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                graphics.SmoothingMode = SmoothingMode.HighQuality;
+                graphics.DrawImage(source, new Rectangle(pad, pad, contentWidth, contentHeight));
+            }
+
+            return output;
+        }
+
+        private void ResetCutCopyMode()
+        {
+            try
+            {
+                dynamic app = _app;
+                app.CutCopyMode = false;
+            }
+            catch
+            {
+                // Ignore.
+            }
+        }
         public JObject PreviewRangeWrite(
             string sheet,
             string address,

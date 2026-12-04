@@ -155,8 +155,8 @@ namespace ExcelMcpServer.Mcp.Tools
         public override string Summary => "把区域导出为 PNG 截图（返回 MCP image content）";
 
         public override string Description =>
-            "把指定区域（含值/格式/图表外观）复制为 PNG 并返回 MCP image content，让多模态模型或用户核对排版。" +
-            "不修改工作簿内容；address 省略时使用当前选区。max_width/max_height 控制导出尺寸（磅）。";
+            "把指定区域（含值/格式/图表外观）复制为位图并返回 PNG 的 MCP image content，让多模态模型或用户核对排版。" +
+            "不修改工作簿内容；address 省略时使用当前选区。max_width/max_height 控制导出尺寸（像素），过大时等比缩小。";
 
         public override bool IsReadOnly => true;
 
@@ -164,9 +164,9 @@ namespace ExcelMcpServer.Mcp.Tools
         {
             ["sheet"] = Str("工作表名（省略时使用当前工作表）"),
             ["address"] = Str("区域地址（省略时使用当前选区）"),
-            ["padding"] = Int("截图四周留白（磅，默认 8，最大 80）", 0, 80),
-            ["max_width"] = Int("最大宽度（磅，默认 1200，最大 2000）", 100, 2000),
-            ["max_height"] = Int("最大高度（磅，默认 900，最大 2000）", 100, 2000),
+            ["padding"] = Int("截图四周留白（像素，默认 8，最大 80）", 0, 80),
+            ["max_width"] = Int("最大宽度（像素，默认 1200，最大 2000）", 100, 2000),
+            ["max_height"] = Int("最大高度（像素，默认 900，最大 2000）", 100, 2000),
         });
 
         public override JObject Execute(JObject arguments)
