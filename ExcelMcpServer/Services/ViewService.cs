@@ -291,40 +291,56 @@ namespace ExcelMcpServer.Services
                 var maxW = Math.Max(100, maxWidth <= 0 ? 1200 : maxWidth);
                 var maxH = Math.Max(100, maxHeight <= 0 ? 900 : maxHeight);
 
-                Bitmap captured = null;
-                Exception lastError = null;
-                foreach (var appearance in new[]
-                         {
-                             Excel.XlPictureAppearance.xlPrinter,
-                             Excel.XlPictureAppearance.xlScreen,
-                         })
+                try
                 {
-                    try
+                    if (_app.WindowState == Excel.XlWindowState.xlMinimized)
                     {
-                        try { System.Windows.Forms.Clipboard.Clear(); } catch { }
-                        dynamic dynRange = range;
-                        try
-                        {
-                            dynRange.CopyPicture(appearance, Excel.XlCopyPictureFormat.xlBitmap);
-                        }
-                        catch (Exception ex)
-                        {
-                            lastError = ex;
-                        }
+                        BringExcelToFront(workbook);
+                    }
+                }
+                catch
+                {
+                    // Ignore; capture attempts below will report failure if needed.
+                }
 
-                        captured = TryReadClipboardImage();
-                        if (captured != null)
-                        {
-                            break;
-                        }
-                    }
-                    catch (Exception ex)
+                // Try both appearances and keep the one with more non-white content.
+                // xlScreen matches what the user sees (and includes floating objects);
+                // xlPrinter works for off-screen ranges but can be blank when the printer
+                // driver is unavailable; xlScreen can be blank when minimized.
+                var attempts = new List<Excel.XlPictureAppearance>
+                {
+                    Excel.XlPictureAppearance.xlScreen,
+                    Excel.XlPictureAppearance.xlPrinter,
+                };
+
+                Bitmap captured = null;
+                var capturedAppearance = "printer";
+                var bestScore = -1;
+                Exception lastError = null;
+                foreach (var appearance in attempts)
+                {
+                    var candidate = CaptureClipboardCandidate(range, appearance, out var error);
+                    if (error != null)
                     {
-                        lastError = ex;
+                        lastError = error;
                     }
-                    finally
+
+                    if (candidate == null)
                     {
-                        ResetCutCopyMode();
+                        continue;
+                    }
+
+                    var score = CountNonWhiteSamples(candidate);
+                    if (score > bestScore)
+                    {
+                        captured?.Dispose();
+                        captured = candidate;
+                        bestScore = score;
+                        capturedAppearance = appearance == Excel.XlPictureAppearance.xlScreen ? "screen" : "printer";
+                    }
+                    else
+                    {
+                        candidate.Dispose();
                     }
                 }
 
@@ -353,33 +369,47 @@ namespace ExcelMcpServer.Services
                             ["height"] = output.Height,
                             ["bytes"] = bytes.Length,
                             ["mime_type"] = "image/png",
+                            ["appearance"] = capturedAppearance,
                             ["note"] = "这是当前区域的截图；可用于核对排版/颜色/图表效果。",
                         };
+                        if (bestScore <= 0)
+                        {
+                            meta["warning"] = "未检测到非白色像素：区域可能为空，或截图未捕获到内容。";
+                        }
 
+                        // Image first so clients that only inspect the first content item
+                        // still display the screenshot; metadata follows as text.
                         var content = new JArray
                         {
-                            new JObject
-                            {
-                                ["type"] = "text",
-                                ["text"] = meta.ToString(Newtonsoft.Json.Formatting.None),
-                            },
                             new JObject
                             {
                                 ["type"] = "image",
                                 ["data"] = base64,
                                 ["mimeType"] = "image/png",
                             },
+                            new JObject
+                            {
+                                ["type"] = "text",
+                                ["text"] = meta.ToString(Newtonsoft.Json.Formatting.None),
+                            },
                         };
 
-                        return new JObject
+                        var result = new JObject
                         {
                             ["sheet"] = worksheet.Name,
                             ["address"] = RangeAddress(range),
                             ["width"] = output.Width,
                             ["height"] = output.Height,
                             ["bytes"] = bytes.Length,
+                            ["appearance"] = capturedAppearance,
                             ["$content"] = content,
                         };
+                        if (bestScore <= 0)
+                        {
+                            result["warning"] = "未检测到非白色像素：区域可能为空，或截图未捕获到内容。";
+                        }
+
+                        return result;
                     }
                     finally
                     {
@@ -397,6 +427,102 @@ namespace ExcelMcpServer.Services
                     }
                 }
             });
+        }
+
+        private Bitmap CaptureClipboardCandidate(
+            Excel.Range range,
+            Excel.XlPictureAppearance appearance,
+            out Exception error)
+        {
+            error = null;
+            try
+            {
+                var cleared = false;
+                for (var attempt = 0; attempt < 6; attempt++)
+                {
+                    try
+                    {
+                        System.Windows.Forms.Clipboard.Clear();
+                    }
+                    catch
+                    {
+                        // Clipboard temporarily locked.
+                    }
+
+                    try
+                    {
+                        if (!System.Windows.Forms.Clipboard.ContainsImage())
+                        {
+                            cleared = true;
+                            break;
+                        }
+                    }
+                    catch
+                    {
+                        // Clipboard temporarily locked.
+                    }
+
+                    System.Threading.Thread.Sleep(40);
+                }
+
+                if (!cleared)
+                {
+                    error = new InvalidOperationException("无法清空剪贴板中的旧图像");
+                    return null;
+                }
+
+                dynamic dynRange = range;
+                try
+                {
+                    dynRange.CopyPicture(appearance, Excel.XlCopyPictureFormat.xlBitmap);
+                }
+                catch (Exception ex)
+                {
+                    error = ex;
+                }
+
+                var image = TryReadClipboardImage();
+                if (image == null && error == null)
+                {
+                    error = new InvalidOperationException("剪贴板没有图像数据");
+                }
+
+                return image;
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+                return null;
+            }
+            finally
+            {
+                ResetCutCopyMode();
+            }
+        }
+
+        private static int CountNonWhiteSamples(Bitmap bitmap)
+        {
+            if (bitmap == null)
+            {
+                return -1;
+            }
+
+            var stepX = Math.Max(1, bitmap.Width / 80);
+            var stepY = Math.Max(1, bitmap.Height / 80);
+            var count = 0;
+            for (var y = 0; y < bitmap.Height; y += stepY)
+            {
+                for (var x = 0; x < bitmap.Width; x += stepX)
+                {
+                    var color = bitmap.GetPixel(x, y);
+                    if (color.A > 16 && (color.R < 245 || color.G < 245 || color.B < 245))
+                    {
+                        count++;
+                    }
+                }
+            }
+
+            return count;
         }
 
         private static Bitmap TryReadClipboardImage()

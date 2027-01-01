@@ -502,6 +502,11 @@ if ($imageItem) {
     Assert-True "capture 图片非空白" ($nonWhite -gt 50) "nonWhite=$nonWhite sampled=$sampled"
 }
 
+$gatewayCapture = Call-Gateway "capture_range_image" @{ sheet = "McpData2"; address = "A1:C4"; padding = 6 }
+Assert-Success "call_tool capture_range_image" $gatewayCapture
+$gatewayImage = @($gatewayCapture.Content) | Where-Object { $_.type -eq "image" } | Select-Object -First 1
+Assert-True "gateway capture 返回 image content" ($null -ne $gatewayImage)
+
 # ---------------------------------------------------------------------------
 Write-Host "`n--- 错误路径 ---" -ForegroundColor Yellow
 $badSheet = Invoke-Tool "get_range_values" @{ sheet = "NoSuchSheet"; address = "A1" }

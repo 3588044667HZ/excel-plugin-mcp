@@ -110,18 +110,17 @@ namespace ExcelMcpServer.Mcp.Tools
             var outcome = GatewayExecution.Invoke(Registry, Executor, name, args);
             if (outcome.Content != null)
             {
-                var content = new JArray
-                {
-                    new JObject
-                    {
-                        ["type"] = "text",
-                        ["text"] = outcome.Result.ToString(Newtonsoft.Json.Formatting.None),
-                    },
-                };
+                var content = new JArray();
                 foreach (var item in outcome.Content)
                 {
                     content.Add(item.DeepClone());
                 }
+
+                content.Add(new JObject
+                {
+                    ["type"] = "text",
+                    ["text"] = outcome.Result.ToString(Newtonsoft.Json.Formatting.None),
+                });
 
                 return new JObject
                 {
@@ -195,6 +194,7 @@ namespace ExcelMcpServer.Mcp.Tools
 
             var results = new JArray();
             var imageItems = new JArray();
+            var markers = new JArray();
             var stoppedAt = -1;
             for (var i = 0; i < calls.Count; i++)
             {
@@ -210,7 +210,7 @@ namespace ExcelMcpServer.Mcp.Tools
 
                 if (outcome.Content != null)
                 {
-                    imageItems.Add(new JObject
+                    markers.Add(new JObject
                     {
                         ["type"] = "text",
                         ["text"] = $"工具 {name} 的附加内容：",
@@ -241,18 +241,22 @@ namespace ExcelMcpServer.Mcp.Tools
 
             if (imageItems.Count > 0)
             {
-                var content = new JArray
-                {
-                    new JObject
-                    {
-                        ["type"] = "text",
-                        ["text"] = response.ToString(Newtonsoft.Json.Formatting.None),
-                    },
-                };
+                var content = new JArray();
                 foreach (var item in imageItems)
                 {
                     content.Add(item);
                 }
+
+                foreach (var marker in markers)
+                {
+                    content.Add(marker);
+                }
+
+                content.Add(new JObject
+                {
+                    ["type"] = "text",
+                    ["text"] = response.ToString(Newtonsoft.Json.Formatting.None),
+                });
 
                 response["$content"] = content;
             }
